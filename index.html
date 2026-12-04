@@ -234,6 +234,39 @@ h1,h2,p{margin:0}
 @keyframes pulse{0%,100%{box-shadow:0 10px 28px rgba(217,178,106,.3), inset 0 1px 0 rgba(255,255,255,.5)}50%{box-shadow:0 10px 34px rgba(217,178,106,.62), inset 0 1px 0 rgba(255,255,255,.6), 0 0 0 6px rgba(217,178,106,.12)}}
 .controls__row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 
+/* ===== music bar ===== */
+.musicbar{
+  display:flex;align-items:center;gap:10px;width:100%;max-width:330px;
+  padding:5px 12px 5px 5px;border-radius:999px;
+  background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.03));
+  border:1px solid rgba(217,178,106,.24);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  box-shadow:0 8px 24px rgba(0,0,0,.3);
+}
+.musicbar__btn{
+  width:34px;height:34px;flex:0 0 auto;border-radius:50%;display:grid;place-items:center;
+  background:linear-gradient(180deg,#f6e3bb,var(--gold));color:#2a0a15;
+  box-shadow:0 3px 12px rgba(217,178,106,.4);transition:transform .15s ease;
+}
+.musicbar__btn:active{transform:scale(.93)}
+.musicbar__btn svg{width:14px;height:14px;fill:currentColor}
+.musicbar__btn .ico-pause{display:none}
+.musicbar.is-playing .musicbar__btn .ico-play{display:none}
+.musicbar.is-playing .musicbar__btn .ico-pause{display:block}
+.musicbar__meta{display:flex;flex-direction:column;line-height:1.25;min-width:0;flex:1 1 auto;text-align:start}
+.musicbar__title{font-size:12.5px;font-weight:700;color:var(--white);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.musicbar__artist{font-size:10px;color:var(--muted);font-family:var(--font-en);letter-spacing:.05em}
+.musicbar__eq{display:flex;align-items:flex-end;gap:2px;height:16px;flex:0 0 auto;opacity:.3;transition:opacity .3s}
+.musicbar.is-playing .musicbar__eq{opacity:1}
+.musicbar.is-failed{border-color:rgba(201,139,155,.5)}
+.musicbar.is-failed .musicbar__title{color:var(--rose-soft);text-decoration:underline;text-underline-offset:3px}
+.musicbar__eq i{display:block;width:2px;height:4px;background:var(--gold);border-radius:2px}
+.musicbar.is-playing .musicbar__eq i{animation:eq .9s ease-in-out infinite}
+.musicbar.is-playing .musicbar__eq i:nth-child(2){animation-delay:.15s}
+.musicbar.is-playing .musicbar__eq i:nth-child(3){animation-delay:.3s}
+@keyframes eq{0%,100%{height:4px}50%{height:15px}}
+.yt-host{position:fixed;left:-9999px;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none}
+@media (max-height:600px){.musicbar{max-width:300px}}
+
 /* ===== modal ===== */
 .modal{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;padding:16px}
 .modal.is-open{display:flex}
@@ -484,7 +517,19 @@ h1,h2,p{margin:0}
       <button id="btn-random" class="btn btn--ghost" type="button">سؤال عشوائي</button>
       <button id="btn-prev" class="btn btn--ghost" type="button">السؤال السابق</button>
     </div>
+    <div id="musicbar" class="musicbar" role="group" aria-label="موسيقى اللعبة">
+      <button id="music-toggle" class="musicbar__btn" type="button" aria-pressed="false" aria-label="تشغيل أغنية حسيني">
+        <svg class="ico-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg>
+        <svg class="ico-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>
+      </button>
+      <span class="musicbar__meta">
+        <span class="musicbar__title">حسيني</span>
+        <span class="musicbar__artist">TUL8TE</span>
+      </span>
+      <span class="musicbar__eq" aria-hidden="true"><i></i><i></i><i></i></span>
+    </div>
   </div>
+  <div class="yt-host" aria-hidden="true"><div id="yt-player"></div></div>
 </section>
 
 <!-- ============ QUESTION MODAL ============ -->
@@ -793,6 +838,128 @@ window.OUR_PLAYERS = {
     };
   })();
 
+  /* ---------------- song (YouTube) ---------------- */
+  var SONG = { id: 'QHC-9PGT5ZQ', title: 'حسيني', artist: 'TUL8TE' };
+  var yt = { player: null, ready: false, playing: false, loading: false, failed: false, waiters: [] };
+
+  function ytLoadApi(cb) {
+    if (window.YT && window.YT.Player) { cb(false); return; }
+    if (yt.failed) { cb(true); return; }
+    if (yt.loading) { yt.waiters.push(cb); return; }
+    yt.loading = true;
+    yt.waiters.push(cb);
+    var done = function (failed) {
+      yt.loading = false;
+      yt.failed = failed;
+      var list = yt.waiters; yt.waiters = [];
+      list.forEach(function (f) { try { f(failed); } catch (e) {} });
+    };
+    var prev = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = function () {
+      if (typeof prev === 'function') { try { prev(); } catch (e) {} }
+      if (window.YT && window.YT.Player) done(false); else done(true);
+    };
+    var sc = document.createElement('script');
+    sc.src = 'https://www.youtube.com/iframe_api';
+    sc.async = true;
+    sc.onerror = function () { done(true); };
+    document.head.appendChild(sc);
+    setTimeout(function () { if (yt.loading) done(!(window.YT && window.YT.Player)); }, 9000);
+  }
+
+  function ytEnsure(cb) {
+    if (yt.player && yt.ready) { cb(false); return; }
+    if (yt.failed) { cb(true); return; }
+    ytLoadApi(function (failed) {
+      if (failed) { cb(true); return; }
+      if (yt.player && yt.ready) { cb(false); return; }
+      if (yt.player) { yt.waiters.push(cb); return; }
+      var host = document.getElementById('yt-player');
+      if (!host) { cb(true); return; }
+      yt.waiters.push(cb);
+      yt.player = new YT.Player(host, {
+        width: '1', height: '1', videoId: SONG.id,
+        playerVars: {
+          autoplay: 0, mute: 1, controls: 0, modestbranding: 1, rel: 0,
+          playsinline: 1, loop: 1, playlist: SONG.id, origin: location.origin
+        },
+        events: {
+          onReady: function (e) {
+            yt.ready = true;
+            try { e.target.setVolume(60); } catch (err) {}
+            var list = yt.waiters; yt.waiters = [];
+            list.forEach(function (f) { try { f(false); } catch (err) {} });
+          },
+          onStateChange: function (e) {
+            yt.playing = (e.data === 1);
+            syncMusicUI();
+          },
+          onError: function (e) {
+            yt.failed = true;
+            yt.err = (e && e.data) || 0;
+            showToast('الأغنية مش متاحة دلوقتي');
+            syncMusicUI();
+          }
+        }
+      });
+    });
+  }
+
+  function musicOn(on) {
+    if (on) {
+      ytEnsure(function (failed) {
+        if (failed || !yt.player) {
+          Audio.unlock();
+          Audio.startMusic();
+          state.music = true; save(); syncMusicUI();
+          return;
+        }
+        try {
+          yt.player.unMute();
+          yt.player.setVolume(60);
+          yt.player.playVideo();
+        } catch (e) {}
+        state.music = true; save(); syncMusicUI();
+      });
+    } else {
+      try { if (yt.player && yt.ready) yt.player.pauseVideo(); } catch (e) {}
+      Audio.stopMusic();
+      state.music = false; save(); syncMusicUI();
+    }
+  }
+
+  function musicToggle() {
+    Audio.unlock();
+    if (yt.failed) {
+      window.open('https://www.youtube.com/watch?v=' + SONG.id, '_blank', 'noopener');
+      return;
+    }
+    var want = !state.music;
+    musicOn(want);
+  }
+
+  function syncMusicUI() {
+    var bar = $('#musicbar');
+    var playing = !!yt.playing;
+    if (bar) {
+      bar.classList.toggle('is-playing', playing);
+      bar.classList.toggle('is-failed', !!yt.failed);
+      var titleEl = bar.querySelector('.musicbar__title');
+      var artistEl = bar.querySelector('.musicbar__artist');
+      if (titleEl) titleEl.textContent = yt.failed ? 'اسمعها على يوتيوب' : SONG.title;
+      if (artistEl) artistEl.textContent = yt.failed ? SONG.artist : SONG.artist;
+      var btn = $('#music-toggle');
+      if (btn) {
+        btn.setAttribute('aria-pressed', playing ? 'true' : 'false');
+        btn.setAttribute('aria-label', playing ? 'إيقاف أغنية حسيني' : 'تشغيل أغنية حسيني');
+      }
+    }
+    var tb = $('#btn-music');
+    if (tb) {
+      tb.classList.toggle('is-on', playing || state.music);
+      tb.classList.toggle('is-off', !(playing || state.music));
+    }
+  }
   /* ---------------- wheel ---------------- */
   var canvas = $('#wheel');
   var ctx = canvas.getContext('2d');
@@ -1099,7 +1266,6 @@ window.OUR_PLAYERS = {
     applyRotation(currentRot);
     updateDash();
     updateTurnUI();
-    if (state.music) Audio.startMusic();
     if (state.seen.length) showToast('كمّلنا من آخر نقطة ❤️');
   }
 
@@ -1344,13 +1510,9 @@ window.OUR_PLAYERS = {
       showToast(state.sound ? 'الصوت اتفتح' : 'الصوت اتقفل');
     });
 
-    $('#btn-music').addEventListener('click', function () {
-      Audio.unlock();
-      state.music = !state.music;
-      if (state.music) { Audio.startMusic(); this.classList.add('is-on'); showToast('موسيقى هادية.. اختيارية'); }
-      else { Audio.stopMusic(); this.classList.remove('is-on'); showToast('الموسيقى اتقفلت'); }
-      save();
-    });
+    $('#btn-music').addEventListener('click', musicToggle);
+    var mb = $('#music-toggle');
+    if (mb) mb.addEventListener('click', musicToggle);
 
     $('#btn-full').addEventListener('click', function () {
       var el = document.documentElement;
@@ -1424,10 +1586,9 @@ window.OUR_PLAYERS = {
       setTimeout(function () { sizeWheel(); applyRotation(currentRot); }, 250);
     });
 
-    // music needs a gesture on reload
+    // audio needs one gesture before it can make a sound
     var once = function () {
       Audio.unlock();
-      if (state.music) Audio.startMusic();
       document.removeEventListener('pointerdown', once);
     };
     document.addEventListener('pointerdown', once);
@@ -1440,7 +1601,8 @@ window.OUR_PLAYERS = {
     Audio.setEnabled(state.sound);
     $('#btn-sound').classList.toggle('is-on', state.sound);
     $('#btn-sound').classList.toggle('is-off', !state.sound);
-    $('#btn-music').classList.toggle('is-on', state.music);
+    state.music = false;
+    syncMusicUI();
 
     sizeWheel();
     applyRotation(currentRot);
@@ -1473,6 +1635,8 @@ window.OUR_PLAYERS = {
     landedIdFor: landedIdFor,
     rotation: function () { return currentRot; },
     spin: spin,
+    music: function () { return { ready: yt.ready, playing: yt.playing, failed: yt.failed, err: yt.err || 0, on: state.music }; },
+    musicToggle: musicToggle,
     busy: function () { return spinning; },
     openQuestion: openQuestion,
     activeId: function () { return activeId; },
